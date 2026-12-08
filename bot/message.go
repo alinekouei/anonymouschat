@@ -49,7 +49,7 @@ func sendAdminReply(
 
 	message := tgbotapi.NewMessage(
 		userID,
-		"📨 پاسخ علی:\n\n"+text,
+		"📨 پاسخ ali:\n\n"+text,
 	)
 
 	_, err := botAPI.Send(message)
