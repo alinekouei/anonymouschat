@@ -1,3 +1,4 @@
+
 package bot
 
 import (
@@ -13,7 +14,7 @@ type Handler struct {
 	BotAPI  *tgbotapi.BotAPI
 	AdminID int64
 
-	mu          sync.Mutex
+	mu           sync.Mutex
 	replyTargets map[int]int64
 }
 
@@ -53,11 +54,26 @@ func (h *Handler) handleUserMessage(message *tgbotapi.Message) {
 	if message.IsCommand() {
 		switch message.Command() {
 		case "start":
-			text := "سلام 👋\n\nپیامت را اینجا ارسال کن تا به مدیر منتقل شود.\n\nتوجه: مدیر می‌تواند آیدی عددی و اطلاعات حساب تلگرامت را ببیند؛ ناشناس بودن فقط نسبت به طرف مقابل است."
+			text := `سلام کاربر عزیز 👋
+
+به ربات ارتباط ناشناس خوش آمدید.
+
+از طریق این ربات می‌توانید پیام‌ها، پیشنهادها و انتقادات خود را برای مدیر ارسال کنید.
+
+📩 کافی است پیام خود را همین‌جا ارسال کنید تا به مدیر ربات منتقل شود و پاسخ ایشان نیز از طریق همین ربات به شما بازگردانده شود.
+
+🔒 توجه مهم:
+اطلاعات هویتی شما برای سایر کاربران نمایش داده نمی‌شود؛ اما مدیر ربات می‌تواند شناسه عددی تلگرام، نام و نام کاربری شما را مشاهده کند.
+
+از همراهی شما سپاسگزاریم 🌹`
+
 			h.sendText(message.Chat.ID, text)
 
 		default:
-			h.sendText(message.Chat.ID, "برای ارتباط با مدیر، پیام خود را ارسال کن.")
+			h.sendText(
+				message.Chat.ID,
+				"برای ارتباط با مدیر، پیام خود را ارسال کنید.",
+			)
 		}
 		return
 	}
@@ -73,7 +89,7 @@ func (h *Handler) handleUserMessage(message *tgbotapi.Message) {
 	if len([]rune(message.Text)) > 3500 {
 		h.sendText(
 			message.Chat.ID,
-			"پیامت بیش از حد طولانی است. لطفاً کوتاه‌تر ارسال کن.",
+			"پیام شما بیش از حد طولانی است. لطفاً کوتاه‌تر ارسال کنید.",
 		)
 		return
 	}
@@ -82,12 +98,15 @@ func (h *Handler) handleUserMessage(message *tgbotapi.Message) {
 	if err != nil {
 		h.sendText(
 			message.Chat.ID,
-			"ارسال پیام با مشکل مواجه شد. لطفاً دوباره تلاش کن.",
+			"ارسال پیام با مشکل مواجه شد. لطفاً دوباره تلاش کنید.",
 		)
 		return
 	}
 
-	h.sendText(message.Chat.ID, "✅ پیام تو با موفقیت برای مدیر ارسال شد.")
+	h.sendText(
+		message.Chat.ID,
+		"✅ پیام شما با موفقیت برای مدیر ارسال شد.",
+	)
 }
 
 func (h *Handler) handleCallback(query *tgbotapi.CallbackQuery) {
@@ -125,8 +144,8 @@ func (h *Handler) handleCallback(query *tgbotapi.CallbackQuery) {
 		),
 	)
 
-	// قفل را قبل از ارسال می‌گیریم تا اگر مدیر سریع پاسخ داد،
-	// Worker دیگر قبل از ثبت شناسه پیام وارد پردازش نشود.
+	// قفل قبل از ارسال گرفته می‌شود تا شناسه پیام
+	// قبل از پردازش پاسخ احتمالی مدیر ثبت شده باشد.
 	h.mu.Lock()
 	sentMessage, sendErr := h.BotAPI.Send(prompt)
 
@@ -140,21 +159,24 @@ func (h *Handler) handleCallback(query *tgbotapi.CallbackQuery) {
 		return
 	}
 
-	h.answerCallback(query.ID, "پیام پاسخ ساخته شد؛ روی همان پیام ریپلای کن.")
+	h.answerCallback(query.ID, "پیام پاسخ ساخته شد؛ روی همان پیام ریپلای کنید.")
 }
 
 func (h *Handler) handleAdminMessage(message *tgbotapi.Message) {
 	if message.IsCommand() && message.Command() == "start" {
 		h.sendText(
 			h.AdminID,
-			"سلام مدیر 👋\n\nپیام کاربران را دریافت می‌کنی. برای پاسخ، دکمه زیر هر پیام را بزن و به پیام راهنمای ساخته‌شده ریپلای کن.",
+			"سلام مدیر عزیز 👋\n\nپیام کاربران را دریافت می‌کنید. برای پاسخ، دکمه زیر هر پیام را بزنید و به پیام راهنمای ساخته‌شده ریپلای کنید.",
 		)
 		return
 	}
 
 	if message.IsCommand() && message.Command() == "cancel" {
 		if message.ReplyToMessage == nil {
-			h.sendText(h.AdminID, "برای لغو، باید روی پیام راهنمای پاسخ ریپلای کنی و /cancel بفرستی.")
+			h.sendText(
+				h.AdminID,
+				"برای لغو، باید روی پیام راهنمای پاسخ ریپلای کنید و /cancel بفرستید.",
+			)
 			return
 		}
 
@@ -178,7 +200,7 @@ func (h *Handler) handleAdminMessage(message *tgbotapi.Message) {
 	if message.ReplyToMessage == nil {
 		h.sendText(
 			h.AdminID,
-			"برای پاسخ به کاربر، روی پیام راهنمای مربوط به همان کاربر ریپلای کن.",
+			"برای پاسخ به کاربر، روی پیام راهنمای مربوط به همان کاربر ریپلای کنید.",
 		)
 		return
 	}
@@ -192,7 +214,7 @@ func (h *Handler) handleAdminMessage(message *tgbotapi.Message) {
 	if !exists {
 		h.sendText(
 			h.AdminID,
-			"برای این پیام، درخواست پاسخ معتبری پیدا نشد. دوباره دکمه پاسخ زیر پیام کاربر را بزن.",
+			"برای این پیام، درخواست پاسخ معتبری پیدا نشد. دوباره دکمه پاسخ زیر پیام کاربر را بزنید.",
 		)
 		return
 	}
@@ -209,11 +231,11 @@ func (h *Handler) handleAdminMessage(message *tgbotapi.Message) {
 
 	err := sendAdminReply(h.BotAPI, userID, message.Text)
 	if err != nil {
-		h.sendText(h.AdminID, "ارسال پاسخ به کاربر ناموفق بود. دوباره تلاش کن.")
+		h.sendText(h.AdminID, "ارسال پاسخ به کاربر ناموفق بود. دوباره تلاش کنید.")
 		return
 	}
 
-	// فقط پس از ارسال موفق، این درخواست از حافظه حذف می‌شود.
+	// فقط پس از ارسال موفق، درخواست از حافظه حذف می‌شود.
 	h.mu.Lock()
 	delete(h.replyTargets, promptID)
 	h.mu.Unlock()
