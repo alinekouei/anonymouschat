@@ -1,3 +1,4 @@
+
 package bot
 
 import (
@@ -49,40 +50,117 @@ func (h *Handler) HandleUpdate(update tgbotapi.Update) {
 	h.handleUserMessage(message)
 }
 
+// ============================================================
+// User Profile
+// ============================================================
+
+func (h *Handler) sendUserProfileToAdmin(user *tgbotapi.User) {
+	if user == nil {
+		return
+	}
+
+	username := "ندارد"
+	if user.UserName != "" {
+		username = "@" + user.UserName
+	}
+
+	fullName := strings.TrimSpace(
+		user.FirstName + " " + user.LastName,
+	)
+
+	if fullName == "" {
+		fullName = "ثبت نشده"
+	}
+
+	language := user.LanguageCode
+	if language == "" {
+		language = "نامشخص"
+	}
+
+	caption := fmt.Sprintf(
+		"👤 اطلاعات کاربر\n\n"+
+			"نام: %s\n"+
+			"Username: %s\n"+
+			"🆔 Telegram ID: %d\n"+
+			"🌐 زبان تلگرام: %s",
+		fullName,
+		username,
+		user.ID,
+		language,
+	)
+
+	photos, err := h.BotAPI.GetUserProfilePhotos(
+		tgbotapi.UserProfilePhotosConfig{
+			UserID: user.ID,
+			Limit:  1,
+		},
+	)
+
+	if err != nil || photos.TotalCount == 0 || len(photos.Photos) == 0 {
+		h.sendText(
+			h.AdminID,
+			caption+"\n\n🖼 عکس پروفایل قابل دریافت نبود.",
+		)
+		return
+	}
+
+	// انتخاب بزرگ‌ترین اندازه عکس
+	userPhotos := photos.Photos[0]
+	if len(userPhotos) == 0 {
+		h.sendText(
+			h.AdminID,
+			caption+"\n\n🖼 عکس پروفایل قابل دریافت نبود.",
+		)
+		return
+	}
+
+	largestPhoto := userPhotos[len(userPhotos)-1]
+
+	photo := tgbotapi.NewPhoto(
+		h.AdminID,
+		tgbotapi.FileID(largestPhoto.FileID),
+	)
+	photo.Caption = caption
+
+	_, sendErr := h.BotAPI.Send(photo)
+	if sendErr != nil {
+		h.sendText(h.AdminID, caption)
+	}
+}
+
+// ============================================================
+// User Messages
+// ============================================================
+
 func (h *Handler) handleUserMessage(message *tgbotapi.Message) {
+
+	// با هر پیام کاربر، اطلاعات و عکس پروفایل برای مدیر ارسال می‌شود.
+	h.sendUserProfileToAdmin(message.From)
+
 	if message.IsCommand() {
 		switch message.Command() {
 		case "start":
+
 			text := `سلام کاربر عزیز 👋
 
 به ربات چت ناشناس خوش آمدید.
 
 از طریق این ربات می‌توانید پیام‌ها، پیشنهادها و انتقادات خود را برای ali ارسال کنید.
 
-📩 کافی است پیام خود را همین‌جا ارسال کنید تا به ali  منتقل شود و پاسخ ایشان نیز از طریق همین ربات به شما بازگردانده شود.
+📩 کافی است پیام خود را همین‌جا ارسال کنید تا به ali منتقل شود و پاسخ ایشان نیز از طریق همین ربات به شما بازگردانده شود.
 
 🔒 توجه مهم:
-بعد از  استارت ربات مثل چت معمولی میباشد  و نیازی به استارت مجدد ندارد`
+بعد از استارت ربات مثل چت معمولی می‌باشد و نیازی به استارت مجدد ندارد`
 
 			h.sendText(message.Chat.ID, text)
 
-			username := "ندارد"
-			if message.From.UserName != "" {
-				username = "@" + message.From.UserName
-			}
-
-			fullName := strings.TrimSpace(
-				message.From.FirstName + " " + message.From.LastName,
+			h.sendText(
+				h.AdminID,
+				fmt.Sprintf(
+					"🆕 یک کاربر ربات را استارت کرد.\n🆔 Telegram ID: %d",
+					message.From.ID,
+				),
 			)
-
-			adminText := fmt.Sprintf(
-				"🆕 یک کاربر ربات را استارت کرد.\n\n👤 نام: %s\n🔹 Username: %s\n🆔 Telegram ID: %d",
-				fullName,
-				username,
-				message.From.ID,
-			)
-
-			h.sendText(h.AdminID, adminText)
 
 		default:
 			h.sendText(
@@ -124,6 +202,10 @@ func (h *Handler) handleUserMessage(message *tgbotapi.Message) {
 	)
 }
 
+// ============================================================
+// Admin Callback
+// ============================================================
+
 func (h *Handler) handleCallback(query *tgbotapi.CallbackQuery) {
 	if query.From == nil || query.From.ID != h.AdminID {
 		h.answerCallback(query.ID, "شما اجازه انجام این کار را ندارید.")
@@ -159,8 +241,6 @@ func (h *Handler) handleCallback(query *tgbotapi.CallbackQuery) {
 		),
 	)
 
-	// قفل قبل از ارسال گرفته می‌شود تا شناسه پیام
-	// قبل از پردازش پاسخ احتمالی مدیر ثبت شده باشد.
 	h.mu.Lock()
 	sentMessage, sendErr := h.BotAPI.Send(prompt)
 
@@ -176,6 +256,10 @@ func (h *Handler) handleCallback(query *tgbotapi.CallbackQuery) {
 
 	h.answerCallback(query.ID, "پیام پاسخ ساخته شد؛ روی همان پیام ریپلای کنید.")
 }
+
+// ============================================================
+// Admin Messages
+// ============================================================
 
 func (h *Handler) handleAdminMessage(message *tgbotapi.Message) {
 	if message.IsCommand() && message.Command() == "start" {
@@ -250,13 +334,16 @@ func (h *Handler) handleAdminMessage(message *tgbotapi.Message) {
 		return
 	}
 
-	// فقط پس از ارسال موفق، درخواست از حافظه حذف می‌شود.
 	h.mu.Lock()
 	delete(h.replyTargets, promptID)
 	h.mu.Unlock()
 
 	h.sendText(h.AdminID, "✅ پاسخ برای کاربر ارسال شد.")
 }
+
+// ============================================================
+// Helpers
+// ============================================================
 
 func (h *Handler) sendText(chatID int64, text string) {
 	message := tgbotapi.NewMessage(chatID, text)
