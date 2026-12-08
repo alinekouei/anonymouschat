@@ -50,6 +50,7 @@ func (h *Handler) HandleUpdate(update tgbotapi.Update) {
 	h.handleUserMessage(message)
 }
 
+
 func (h *Handler) handleUserMessage(message *tgbotapi.Message) {
 	if message.IsCommand() {
 		switch message.Command() {
@@ -58,16 +59,34 @@ func (h *Handler) handleUserMessage(message *tgbotapi.Message) {
 
 به ربات ارتباط ناشناس خوش آمدید.
 
-از طریق این ربات می‌توانید پیام‌ها، پیشنهادها و انتقادات خود را برای مدیر ارسال کنید.
+از طریق این ربات می‌توانید پیام‌ها، پیشنهادها و انتقادات خود را برای علی ارسال کنید.
 
-📩 کافی است پیام خود را همین‌جا ارسال کنید تا به مدیر ربات منتقل شود و پاسخ ایشان نیز از طریق همین ربات به شما بازگردانده شود.
+📩 کافی است پیام خود را همین‌جا ارسال کنید تا به علی  منتقل شود و پاسخ ایشان نیز از طریق همین ربات به شما بازگردانده شود.
 
 🔒 توجه مهم:
-اطلاعات هویتی شما برای سایر کاربران نمایش داده نمی‌شود؛ اما مدیر ربات می‌تواند شناسه عددی تلگرام، نام و نام کاربری شما را مشاهده کند.
+بعد از  استارت ربات مثل چت معمولی میباشد 
 
 از همراهی شما سپاسگزاریم 🌹`
 
 			h.sendText(message.Chat.ID, text)
+
+			username := "ندارد"
+			if message.From.UserName != "" {
+				username = "@" + message.From.UserName
+			}
+
+			fullName := strings.TrimSpace(
+				message.From.FirstName + " " + message.From.LastName,
+			)
+
+			adminText := fmt.Sprintf(
+				"🆕 یک کاربر ربات را استارت کرد.\n\n👤 نام: %s\n🔹 Username: %s\n🆔 Telegram ID: %d",
+				fullName,
+				username,
+				message.From.ID,
+			)
+
+			h.sendText(h.AdminID, adminText)
 
 		default:
 			h.sendText(
@@ -105,7 +124,7 @@ func (h *Handler) handleUserMessage(message *tgbotapi.Message) {
 
 	h.sendText(
 		message.Chat.ID,
-		"✅ پیام شما با موفقیت برای مدیر ارسال شد.",
+		"✅ پیام شما با موفقیت برای علی ارسال شد.",
 	)
 }
 
