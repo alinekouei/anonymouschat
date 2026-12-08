@@ -16,13 +16,15 @@ type Handler struct {
 
 	mu           sync.Mutex
 	replyTargets map[int]int64
+	phoneVerified map[int64]bool
 }
 
 func NewHandler(botAPI *tgbotapi.BotAPI, adminID int64) *Handler {
 	return &Handler{
-		BotAPI:       botAPI,
-		AdminID:      adminID,
-		replyTargets: make(map[int]int64),
+		BotAPI:        botAPI,
+		AdminID:       adminID,
+		replyTargets:  make(map[int]int64),
+		phoneVerified: make(map[int64]bool),
 	}
 }
 
@@ -48,6 +50,20 @@ func (h *Handler) HandleUpdate(update tgbotapi.Update) {
 	}
 
 	h.handleUserMessage(message)
+}
+
+// ============================================================
+// Phone Request Keyboard
+// ============================================================
+
+func phoneRequestKeyboard() tgbotapi.ReplyKeyboardMarkup {
+	button := tgbotapi.NewKeyboardButtonContact(
+		"📱 اشتراک‌گذاری شماره تلفن",
+	)
+
+	return tgbotapi.NewReplyKeyboard(
+		tgbotapi.NewKeyboardButtonRow(button),
+	)
 }
 
 // ============================================================
@@ -104,7 +120,6 @@ func (h *Handler) sendUserProfileToAdmin(user *tgbotapi.User) {
 		return
 	}
 
-	// انتخاب بزرگ‌ترین اندازه عکس
 	userPhotos := photos.Photos[0]
 	if len(userPhotos) == 0 {
 		h.sendText(
@@ -134,40 +149,124 @@ func (h *Handler) sendUserProfileToAdmin(user *tgbotapi.User) {
 
 func (h *Handler) handleUserMessage(message *tgbotapi.Message) {
 
-	// با هر پیام کاربر، اطلاعات و عکس پروفایل برای مدیر ارسال می‌شود.
+	// ارسال اطلاعات و عکس پروفایل برای مدیر
 	h.sendUserProfileToAdmin(message.From)
 
-	if message.IsCommand() {
-		switch message.Command() {
-		case "start":
+	// شروع ربات
+	if message.IsCommand() && message.Command() == "start" {
 
-			text := `سلام کاربر عزیز 👋
+		h.mu.Lock()
+		h.phoneVerified[message.From.ID] = false
+		h.mu.Unlock()
+
+		text := `سلام کاربر عزیز 👋
 
 به ربات چت ناشناس خوش آمدید.
 
-از طریق این ربات می‌توانید پیام‌ها، پیشنهادها و انتقادات خود را برای ali ارسال کنید.
+برای استفاده از ربات، ابتدا لطفاً شماره تلفن خود را با استفاده از دکمه زیر به اشتراک بگذارید.
 
-📩 کافی است پیام خود را همین‌جا ارسال کنید تا به ali منتقل شود و پاسخ ایشان نیز از طریق همین ربات به شما بازگردانده شود.
+🔒 شماره تلفن شما برای مدیر ربات ارسال می‌شود و برای ارتباط از طریق این ربات استفاده خواهد شد.`
 
-🔒 توجه مهم:
-بعد از استارت ربات مثل چت معمولی می‌باشد و نیازی به استارت مجدد ندارد`
+		msg := tgbotapi.NewMessage(message.Chat.ID, text)
+		msg.ReplyMarkup = phoneRequestKeyboard()
 
-			h.sendText(message.Chat.ID, text)
+		_, _ = h.BotAPI.Send(msg)
+		return
+	}
 
-			h.sendText(
-				h.AdminID,
-				fmt.Sprintf(
-					"🆕 یک کاربر ربات را استارت کرد.\n🆔 Telegram ID: %d",
-					message.From.ID,
-				),
-			)
+	// بررسی ارسال شماره تلفن
+	if message.Contact != nil {
 
-		default:
+		// فقط شماره متعلق به خود کاربر پذیرفته می‌شود
+		if message.Contact.UserID == 0 ||
+			message.Contact.UserID != message.From.ID {
+
 			h.sendText(
 				message.Chat.ID,
-				"برای ارتباط با مدیر، پیام خود را ارسال کنید.",
+				"❌ لطفاً فقط شماره تلفن خودتان را با دکمه ربات ارسال کنید.",
 			)
+			return
 		}
+
+		phone := message.Contact.PhoneNumber
+
+		fullName := strings.TrimSpace(
+			message.From.FirstName + " " + message.From.LastName,
+		)
+
+		username := "ندارد"
+		if message.From.UserName != "" {
+			username = "@" + message.From.UserName
+		}
+
+		adminText := fmt.Sprintf(
+			"📱 شماره تلفن کاربر دریافت شد.\n\n"+
+				"👤 نام: %s\n"+
+				"Username: %s\n"+
+				"🆔 Telegram ID: %d\n"+
+				"☎️ شماره تلفن: %s",
+			fullName,
+			username,
+			message.From.ID,
+			phone,
+		)
+
+		_, err := h.BotAPI.Send(
+			tgbotapi.NewMessage(h.AdminID, adminText),
+		)
+
+		if err != nil {
+			h.sendText(
+				message.Chat.ID,
+				"❌ ثبت شماره با مشکل مواجه شد. لطفاً دوباره تلاش کنید.",
+			)
+			return
+		}
+
+		h.mu.Lock()
+		h.phoneVerified[message.From.ID] = true
+		h.mu.Unlock()
+
+		successMessage := tgbotapi.NewMessage(
+			message.Chat.ID,
+			"✅ شماره تلفن شما با موفقیت ثبت شد.\n\n"+
+				"حالا می‌توانید پیام‌ها، پیشنهادها و انتقادات خود را برای مدیر ارسال کنید.",
+		)
+
+		successMessage.ReplyMarkup = tgbotapi.ReplyKeyboardRemove{
+			RemoveKeyboard: true,
+		}
+
+		_, _ = h.BotAPI.Send(successMessage)
+		return
+	}
+
+	// بررسی اینکه کاربر قبلاً شماره خود را ثبت کرده است یا نه
+	h.mu.Lock()
+	verified := h.phoneVerified[message.From.ID]
+	h.mu.Unlock()
+
+	if !verified {
+		h.sendText(
+			message.Chat.ID,
+			"برای استفاده از ربات، ابتدا شماره تلفن خود را با زدن دکمه زیر ارسال کنید.",
+		)
+
+		msg := tgbotapi.NewMessage(
+			message.Chat.ID,
+			"📱 لطفاً شماره تلفن خود را به اشتراک بگذارید.",
+		)
+		msg.ReplyMarkup = phoneRequestKeyboard()
+		_, _ = h.BotAPI.Send(msg)
+		return
+	}
+
+	// دستورات دیگر
+	if message.IsCommand() {
+		h.sendText(
+			message.Chat.ID,
+			"برای ارتباط با مدیر، پیام خود را ارسال کنید.",
+		)
 		return
 	}
 
