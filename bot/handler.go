@@ -134,9 +134,6 @@ func (h *Handler) sendUserProfileToAdmin(user *tgbotapi.User) {
 
 func (h *Handler) handleUserMessage(message *tgbotapi.Message) {
 
-	// با هر پیام کاربر، اطلاعات و عکس پروفایل برای مدیر ارسال می‌شود.
-	h.sendUserProfileToAdmin(message.From)
-
 	if message.IsCommand() {
 		switch message.Command() {
 		case "start":
@@ -153,6 +150,9 @@ func (h *Handler) handleUserMessage(message *tgbotapi.Message) {
 بعد از استارت ربات مثل چت معمولی می‌باشد و نیازی به استارت مجدد ندارد`
 
 			h.sendText(message.Chat.ID, text)
+
+			// ارسال عکس پروفایل و اطلاعات کاربر فقط هنگام استارت
+			h.sendUserProfileToAdmin(message.From)
 
 			h.sendText(
 				h.AdminID,
